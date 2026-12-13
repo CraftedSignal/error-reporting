@@ -30,6 +30,19 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/logs", handler)
+	budget, enabled, err := readBudgetConfig(os.Getenv)
+	if err != nil {
+		logger.Error("invalid budget notification configuration", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
+	if enabled {
+		validate, err := googleBudgetValidator(context.Background(), &http.Client{Timeout: 5 * time.Second})
+		if err != nil {
+			logger.Error("failed to initialize budget authentication")
+			os.Exit(1)
+		}
+		mux.Handle("/budget-alerts", newBudgetHandler(budget, validate, notifier.NotifyBudget))
+	}
 	// Health/readiness probe used by Cloud Run.
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
